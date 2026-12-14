@@ -487,7 +487,7 @@ function route() {
   const view = document.getElementById("view");
   view.replaceChildren(...ROUTES[name](new URLSearchParams(query || "")));
   const titles = { predictions: "Predictions", "match-lab": "Match Lab", rankings: "Power Rankings", "track-record": "Track Record", "how-it-works": "How it works" };
-  document.title = `${titles[name]} · Fulltime`;
+  document.title = `${titles[name]} · Premier League Predictor`;
 }
 
 function setupTheme() {

@@ -1,10 +1,10 @@
-# Fulltime: Premier League Match Outcome Predictor
+# Premier League Predictor
 
 **Live site: https://brandonsam18.github.io/match-outcome-predictor/**
 
 Predicts Premier League results (home win, draw or away win) with a probability for each, using XGBoost and a logistic-regression baseline. It's trained on every Premier League match since 2000-01. Each day it scores finished games, predicts upcoming fixtures and republishes the website automatically, so the public track record builds up over the season.
 
-![Fulltime predictions page](docs/screenshot.jpg)
+![Premier League Predictor predictions page](docs/screenshot.jpg)
 
 ## The website
 
