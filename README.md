@@ -1,6 +1,34 @@
-# Match Outcome Predictor
+# Fulltime: Premier League Match Outcome Predictor
 
-Predicts Premier League results — home win, draw or away win — with a probability for each, using XGBoost (plus a logistic-regression baseline). It predicts upcoming fixtures, logs each prediction before kickoff, and scores them as results come in, so you can watch its accuracy through the season.
+**Live site: https://brandonsam18.github.io/match-outcome-predictor/**
+
+Predicts Premier League results (home win, draw or away win) with a probability for each, using XGBoost and a logistic-regression baseline. It's trained on every Premier League match since 2000-01. Each day it scores finished games, predicts upcoming fixtures and republishes the website automatically, so the public track record builds up over the season.
+
+![Fulltime predictions page](docs/screenshot.jpg)
+
+## The website
+
+- **Predictions:** win/draw/loss probabilities for the next two gameweeks. Each card includes form, Elo ratings, injured players and the bookmakers' view.
+- **Match Lab:** pick any two teams for a head-to-head prediction and a side-by-side comparison of their stats.
+- **Power Rankings:** teams ranked by Elo, with season trend, recent change, league position, form and injury impact. Every column is sortable.
+- **Track Record:** season accuracy against the bookmakers, running accuracy by gameweek, and every result. Also a backtest of past seasons, a calibration chart ("when it says 40%, does it happen 40% of the time?") and feature importance.
+- **How it works:** the pipeline, features, limitations and tech stack.
+
+It's a static site: plain HTML, CSS and JavaScript, with hand-built SVG charts, light and dark themes, and layouts that work on phones. Python does all the computation, and the browser only renders `site/data/site.json`.
+
+## How it updates itself
+
+A GitHub Action ([`.github/workflows/update.yml`](.github/workflows/update.yml)) runs every day at 07:00 UTC. It also runs on every push that changes the code or site. Each run:
+
+1. runs the tests
+2. downloads the latest results, injuries, fixtures and odds
+3. scores logged predictions for games that have finished
+4. retrains the model and predicts the next two gameweeks, refreshing predictions until kickoff (after kickoff they're locked)
+5. commits `predictions/log.csv` and redeploys the site to GitHub Pages
+
+You can also trigger it from the repo's **Actions** tab → *Update predictions and deploy site* → **Run workflow**.
+
+Because the Action commits the prediction log, run `git pull` before pushing your own changes.
 
 ## Quick start
 
@@ -15,6 +43,9 @@ match-predictor download     # all seasons since 2000-01, plus live injuries and
 match-predictor predict -v   # predict the next gameweek and log it
 match-predictor track        # after the gameweek: score logged predictions
 match-predictor backtest     # replay recent seasons week by week
+
+match-predictor update       # the daily job: download, score, predict, export site data
+match-predictor serve        # preview the website at http://localhost:8000
 ```
 
 Example `predict` output:
@@ -27,11 +58,13 @@ Gameweek 15  (Elo adjusted for injuries)
   Coventry        Aston Villa         27%    27%    46%   Aston Villa
 ```
 
-### Weekly routine
+### Running it by hand
 
-1. Before the gameweek's first kickoff: `match-predictor predict`. This appends to `predictions/log.csv`. A fixture is logged once and never overwritten after kickoff, so the record is honest. Use `--replace` to refresh a prediction that hasn't been played yet, for example after team news.
-2. After the gameweek: `match-predictor track`. This fills in results and prints accuracy for each gameweek and for the season so far. It also saves `reports/live_<season>.png`.
-3. Commit `predictions/log.csv` to keep the season's track record.
+The daily Action does all of this for you. To do it manually:
+
+1. Before a gameweek: `match-predictor predict` adds predictions to `predictions/log.csv`. A fixture can be re-predicted with `--replace` until kickoff, and is locked after that.
+2. After it: `match-predictor track` fills in the results and prints accuracy for each gameweek and for the season so far.
+3. Commit `predictions/log.csv` to keep the track record.
 
 ## Data
 
@@ -99,9 +132,12 @@ src/match_predictor/
   model.py      XGBoost and logistic regression; scoring; bookmaker benchmark
   backtest.py   walk-forward backtest and charts
   tracker.py    live prediction log and season tracking
+  export.py     builds site/data/site.json for the website
   cli.py        `match-predictor` command
-predictions/log.csv   live predictions (committed)
-reports/              backtest and tracking outputs
+site/                 the website (index.html, styles.css, app.js, charts.js)
+.github/workflows/    daily update + deploy
+predictions/log.csv   live predictions (committed by the Action)
+reports/              backtest outputs (used by the site's Track Record page)
 tests/
 ```
 

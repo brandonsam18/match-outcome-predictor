@@ -45,10 +45,10 @@ def cmd_download(args) -> None:
     data.download_all()
 
 
-def _features():
+def _features(include_fpl: bool = False):
     from . import data, features
 
-    df, fb = features.build_features(data.load_matches())
+    df, fb = features.build_features(data.load_matches(include_fpl=include_fpl))
     return df, fb
 
 
@@ -84,7 +84,7 @@ def cmd_predict(args) -> None:
 
     if not args.offline:
         data.download_all()
-    df, fb = _features()
+    df, fb = _features(include_fpl=True)
     bootstrap, fixtures = data.load_fpl()
     upcoming = data.upcoming_fixtures(bootstrap, fixtures)
     if upcoming.empty:
@@ -119,7 +119,7 @@ def cmd_track(args) -> None:
 
     if not args.offline:
         data.download_all()
-    matches = data.load_matches()
+    matches = data.load_matches(include_fpl=True)
     bootstrap, fixtures = data.load_fpl()
     log = tracker.update_results(matches, fixtures, bootstrap)
     season = args.season or data.current_season_start()
@@ -136,6 +136,53 @@ def cmd_track(args) -> None:
     path = tracker.REPORTS_DIR / f"live_{season}.png"
     tracker.plot(rep, season, path)
     print(f"  Chart: {path.relative_to(data.PROJECT_ROOT)}")
+
+
+def cmd_export(args) -> None:
+    from . import data, export
+
+    if not args.offline:
+        data.download_all()
+    print("Exporting site data...")
+    export.export()
+
+
+def cmd_update(args) -> None:
+    """The daily job: refresh data, score finished games, predict the next two
+    gameweeks (refreshing predictions until kickoff), and export the site."""
+    from . import data, export, model, tracker
+
+    data.download_all()
+    matches = data.load_matches(include_fpl=True)
+    bootstrap, fixtures = data.load_fpl()
+    log = tracker.update_results(matches, fixtures, bootstrap)
+    print(f"Scored predictions: {int(log['result'].notna().sum()) if not log.empty else 0}")
+
+    df, fb = _features(include_fpl=True)
+    m = model.fit(df, "xgboost")
+    upcoming = data.upcoming_fixtures(bootstrap, fixtures)
+    gws = sorted(upcoming["gameweek"].unique())[:2]
+    upcoming = upcoming[upcoming["gameweek"].isin(gws)]
+    preds = tracker.predict(m, fb, upcoming, bootstrap, "xgboost") if not upcoming.empty else None
+    if preds is not None:
+        n = tracker.append_to_log(preds, data.current_season_start(), replace_pending=True)
+        print(f"Logged/refreshed predictions for gameweek(s) {', '.join(map(str, gws))} ({n} rows)")
+    print("Exporting site data...")
+    export.export(m, preds)
+
+
+def cmd_serve(args) -> None:
+    import functools
+    import http.server
+
+    from . import export
+
+    if not export.OUT_PATH.exists():
+        sys.exit("site/data/site.json missing — run `match-predictor export` first")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(export.SITE_DIR))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler) as httpd:
+        print(f"Serving the site at http://localhost:{args.port}  (Ctrl+C to stop)")
+        httpd.serve_forever()
 
 
 def main(argv=None) -> None:
@@ -170,6 +217,16 @@ def main(argv=None) -> None:
     s.add_argument("--season", type=int)
     s.add_argument("--offline", action="store_true", help="use cached data; don't download")
     s.set_defaults(func=cmd_track)
+
+    s = sub.add_parser("export", help="write site/data/site.json for the website")
+    s.add_argument("--offline", action="store_true", help="use cached data; don't download")
+    s.set_defaults(func=cmd_export)
+
+    sub.add_parser("update", help="daily job: download, score, predict, export").set_defaults(func=cmd_update)
+
+    s = sub.add_parser("serve", help="preview the website locally")
+    s.add_argument("--port", type=int, default=8000)
+    s.set_defaults(func=cmd_serve)
 
     args = p.parse_args(argv)
     args.func(args)

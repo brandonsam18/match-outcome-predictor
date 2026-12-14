@@ -36,3 +36,9 @@ models/*
 .DS_Store
 .vscode/
 .idea/
+
+# Generated site data (built by the GitHub Action)
+site/data/
+
+# Local editor/preview config
+.claude/

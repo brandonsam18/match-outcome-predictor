@@ -106,6 +106,8 @@ def load(kind: str):
 
 def score(y_true: pd.Series, proba: np.ndarray) -> dict:
     y = encode(y_true)
+    proba = np.asarray(proba, dtype=float)
+    proba = proba / proba.sum(1, keepdims=True)  # float32 outputs can sum to 0.9999999
     onehot = np.eye(3)[y]
     return {
         "matches": len(y),
